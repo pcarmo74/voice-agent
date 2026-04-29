@@ -1,0 +1,73 @@
+rules_version = '2';
+
+// Relay Firestore rules.
+//
+// Per-uid resources are owner-scoped: a doc is readable/writable by its owner
+// only. Webhook writes (Stripe, Vapi, Twilio) come through the Firebase Admin
+// SDK on the server, which bypasses these rules — so collections that are only
+// written server-side (calls, messages, mail) are read-only for clients.
+//
+// Deploy:  firebase deploy --only firestore:rules
+//   or paste this file into Firebase Console > Firestore > Rules.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // User profile + subscription state. Doc id == uid.
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid;
+      // Server-side (Stripe webhook) updates use admin SDK and bypass rules.
+      allow delete: if false;
+    }
+
+    // Vapi assistants — managed from the dashboard by their owner.
+    match /assistants/{id} {
+      allow read, update, delete: if request.auth != null
+        && request.auth.uid == resource.data.uid;
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.uid;
+    }
+
+    // Phone numbers — managed from the dashboard by their owner.
+    match /phoneNumbers/{id} {
+      allow read, update, delete: if request.auth != null
+        && request.auth.uid == resource.data.uid;
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.uid;
+    }
+
+    // Contacts — manual create/update from dashboard; auto-create from
+    // inbound webhooks via admin SDK (bypasses rules).
+    match /contacts/{id} {
+      allow read, update, delete: if request.auth != null
+        && request.auth.uid == resource.data.uid;
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.uid;
+    }
+
+    // Calls — clients read their own; writes happen server-side only.
+    match /calls/{id} {
+      allow read: if request.auth != null
+        && request.auth.uid == resource.data.uid;
+      allow write: if false;
+    }
+
+    // Messages — clients read their own; writes happen server-side only.
+    match /messages/{id} {
+      allow read: if request.auth != null
+        && request.auth.uid == resource.data.uid;
+      allow write: if false;
+    }
+
+    // Outgoing email queue (Trigger Email extension). Authenticated users
+    // can enqueue (e.g. welcome email on signup); the extension processes
+    // these server-side, so reads/updates/deletes stay locked.
+    match /mail/{id} {
+      allow create: if request.auth != null;
+      allow read, update, delete: if false;
+    }
+  }
+}
