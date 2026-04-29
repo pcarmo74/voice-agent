@@ -40,7 +40,7 @@ export function HowItWorks() {
             How it works
           </h2>
           <p className="mt-4 text-lg text-muted-foreground">
-            From cold install to handling live calls in an afternoon.
+            From cold install to handling live calls in an afternoon...
           </p>
         </div>
 
